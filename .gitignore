@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Gradle / build
+.gradle/
+build/
+*.iml
+
+# IDE
+.idea/
+*.ipr
+*.iws
+
+# OS
+.DS_Store
+
+# Node (Stage 2)
+node_modules/
+dist/

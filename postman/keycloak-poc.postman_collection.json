@@ -1,0 +1,322 @@
+{
+  "info": {
+    "name": "Keycloak POC - poc-api",
+    "description": "Authorization matrix for the Stage 1 Spring Boot resource server.\n\nFolders are ordered so the whole collection can be executed top-to-bottom with the Collection Runner:\n\n1. Public - no token needed, plus the 401 case.\n2. As alice (app-user) - fetches a token, then proves user access works and admin access is forbidden.\n3. As bob (app-user + app-admin) - fetches a token, then proves admin access works.\n4. Token utilities - client-credentials grant (service account) for the machine-to-machine exercise.\n\nTokens are stored in the collection variable {{access_token}} by the 'Get token' requests. Access tokens expire after 5 minutes - just re-run the Get token request.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "kc_url", "value": "http://localhost:8080" },
+    { "key": "api_url", "value": "http://localhost:8081" },
+    { "key": "realm", "value": "poc-realm" },
+    { "key": "client_id", "value": "poc-api" },
+    { "key": "client_secret", "value": "poc-api-secret" },
+    { "key": "access_token", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "1. Public (no token)",
+      "item": [
+        {
+          "name": "GET /api/public/info -> 200",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "url": "{{api_url}}/api/public/info"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('public endpoint is open', () => pm.response.to.have.status(200));",
+                  "pm.test('returns application name', () => pm.expect(pm.response.json().application).to.eql('poc-api'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /actuator/health -> 200",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "url": "{{api_url}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('health is open', () => pm.response.to.have.status(200));",
+                  "pm.test('status UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/user/me without token -> 401",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "url": "{{api_url}}/api/user/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('protected endpoint rejects anonymous', () => pm.response.to.have.status(401));",
+                  "pm.test('WWW-Authenticate header present', () => pm.response.to.have.header('WWW-Authenticate'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. As alice (app-user)",
+      "item": [
+        {
+          "name": "Get token (alice)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "alice" },
+                { "key": "password", "value": "alice" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token issued', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('access_token', body.access_token);",
+                  "pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                  "// Decode the payload so you can inspect claims in the console (Token anatomy exercise)",
+                  "const claims = JSON.parse(atob(body.access_token.split('.')[1]));",
+                  "console.log('alice token claims:', { aud: claims.aud, preferred_username: claims.preferred_username, realm_access: claims.realm_access, exp: new Date(claims.exp * 1000).toISOString() });",
+                  "pm.test('audience mapper adds poc-api', () => pm.expect(claims.aud).to.include('poc-api'));",
+                  "pm.test('alice has app-user role only', () => {",
+                  "    pm.expect(claims.realm_access.roles).to.include('app-user');",
+                  "    pm.expect(claims.realm_access.roles).to.not.include('app-admin');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/user/me -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/user/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('authenticated user allowed', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('username echoed from token', () => pm.expect(body.username).to.eql('alice'));",
+                  "pm.test('roles from realm_access', () => pm.expect(body.roles).to.include('app-user'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/admin/dashboard -> 403",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/admin/dashboard"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('app-user is forbidden from admin endpoint', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. As bob (app-user + app-admin)",
+      "item": [
+        {
+          "name": "Get token (bob)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "bob" },
+                { "key": "password", "value": "bob" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token issued', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('access_token', body.access_token);",
+                  "pm.collectionVariables.set('refresh_token', body.refresh_token);",
+                  "const claims = JSON.parse(atob(body.access_token.split('.')[1]));",
+                  "console.log('bob token claims:', { aud: claims.aud, preferred_username: claims.preferred_username, realm_access: claims.realm_access });",
+                  "pm.test('bob has app-admin role', () => pm.expect(claims.realm_access.roles).to.include('app-admin'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/user/me -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/user/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('authenticated user allowed', () => pm.response.to.have.status(200));",
+                  "pm.test('username echoed from token', () => pm.expect(pm.response.json().username).to.eql('bob'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/admin/dashboard -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/admin/dashboard"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('app-admin allowed', () => pm.response.to.have.status(200));",
+                  "pm.test('principal is preferred_username', () => pm.expect(pm.response.json().requestedBy).to.eql('bob'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Token utilities",
+      "item": [
+        {
+          "name": "Get token (client credentials / service account)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "client_credentials" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token issued', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('access_token', body.access_token);",
+                  "const claims = JSON.parse(atob(body.access_token.split('.')[1]));",
+                  "console.log('service account claims:', { preferred_username: claims.preferred_username, realm_access: claims.realm_access });",
+                  "// Learning exercise 4: no user behind this token",
+                  "pm.test('principal is the service account', () => pm.expect(claims.preferred_username).to.eql('service-account-poc-api'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token grant",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "refresh_token" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "refresh_token", "value": "{{refresh_token}}" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Learning exercise 5: run a 'Get token' request first to capture {{refresh_token}}",
+                  "pm.test('new access token issued from refresh token', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('access_token', body.access_token);",
+                  "pm.collectionVariables.set('refresh_token', body.refresh_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
