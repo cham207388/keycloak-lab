@@ -115,32 +115,50 @@ All paths relative to the project root (the new folder you create):
 ├── .gitignore
 ├── Makefile                      # up / down / token / test shortcuts
 ├── README.md                     # how to run + test + learn
+├── db/
+│   └── init/
+│       └── 01-bank-db.sh         # creates bank DB/user on first Postgres volume init
+├── postman/
+│   └── keycloak-poc.postman_collection.json
 ├── keycloak/
 │   └── realm-export/
 │       └── poc-realm-realm.json  # realm seed, auto-imported on startup (importer requires <realm>-realm.json naming)
 └── app/
-    ├── build.gradle.kts
-    ├── settings.gradle.kts
+    ├── build.gradle
+    ├── settings.gradle
     ├── gradle/wrapper/           # Gradle 9 wrapper
     └── src/
-        ├── main/java/com/example/poc/
-        │   ├── PocApplication.java
+        ├── main/java/com/abc/keycloak/app/
+        │   ├── AppApplication.java
         │   ├── config/
-        │   │   ├── SecurityConfig.java          # filter chain, @EnableMethodSecurity
-        │   │   └── KeycloakRoleConverter.java   # realm_access.roles -> ROLE_*
+        │   │   ├── SecurityConfig.java
+        │   │   └── KeycloakRoleConverter.java
+        │   ├── domain/
+        │   │   ├── Account.java
+        │   │   ├── TransactionEntry.java
+        │   │   └── enums (AccountType, AccountStatus, TransactionType)
+        │   ├── repository/
+        │   │   ├── AccountRepository.java
+        │   │   └── TransactionRepository.java
         │   ├── api/
+        │   │   ├── AccountController.java
+        │   │   ├── TransferController.java
         │   │   ├── PublicController.java
         │   │   ├── UserController.java
         │   │   ├── AdminController.java
-        │   │   └── dto/
-        │   │       ├── InfoResponse.java        # record
-        │   │       ├── UserProfileResponse.java # record (username, email, roles, claims)
-        │   │       └── DashboardResponse.java   # record
+        │   │   ├── GlobalExceptionHandler.java
+        │   │   └── dto/ (records)
         │   └── service/
-        │       └── UserProfileService.java      # @Slf4j @RequiredArgsConstructor; builds profile from Jwt
-        ├── main/resources/application.yml
-        └── test/java/com/example/poc/
-            └── SecurityIntegrationTest.java
+        │       ├── AccountService.java
+        │       ├── TransferService.java
+        │       └── UserProfileService.java
+        ├── main/resources/
+        │   ├── application.yaml
+        │   └── db/migration/V1__bank_schema.sql
+        └── test/java/com/abc/keycloak/app/
+            ├── TestcontainersConfiguration.java
+            ├── SecurityIntegrationTest.java
+            └── BankIntegrationTest.java
 ```
 
 The service layer is deliberately thin — it exists to demonstrate the Lombok bean pattern and method-level security on services, which is where enterprise codebases enforce it.

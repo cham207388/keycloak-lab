@@ -10,7 +10,9 @@
     { "key": "realm", "value": "poc-realm" },
     { "key": "client_id", "value": "poc-api" },
     { "key": "client_secret", "value": "poc-api-secret" },
-    { "key": "access_token", "value": "" }
+    { "key": "access_token", "value": "" },
+    { "key": "alice_account_number", "value": "" },
+    { "key": "bob_account_number", "value": "" }
   ],
   "auth": {
     "type": "bearer",
@@ -315,6 +317,407 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "5. Bank - as alice",
+      "item": [
+        {
+          "name": "Get token (alice)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "alice" },
+                { "key": "password", "value": "alice" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('token issued', () => pm.response.to.have.status(200));",
+                "pm.collectionVariables.set('access_token', pm.response.json().access_token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "POST /api/accounts (open CHECKING) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"type\": \"CHECKING\"}" },
+            "url": "{{api_url}}/api/accounts"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('account opened', () => pm.response.to.have.status(201));",
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('alice_account_number', body.accountNumber);",
+                "pm.test('zero balance', () => pm.expect(body.balance).to.eql(0));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "POST deposit $500 -> 200",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"amount\": 500.00}" },
+            "url": "{{api_url}}/api/accounts/{{alice_account_number}}/deposit"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('deposit ok', () => pm.response.to.have.status(200));",
+                "pm.test('balance updated', () => pm.expect(pm.response.json().balance).to.eql(500));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "POST withdraw $50 -> 200",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"amount\": 50.00}" },
+            "url": "{{api_url}}/api/accounts/{{alice_account_number}}/withdraw"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('withdraw ok', () => pm.response.to.have.status(200));",
+                "pm.test('balance updated', () => pm.expect(pm.response.json().balance).to.eql(450));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "GET /api/accounts (list mine) -> 200",
+          "request": { "method": "GET", "url": "{{api_url}}/api/accounts" },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('list ok', () => pm.response.to.have.status(200));",
+                "pm.test('only my account visible', () => {",
+                "  const accounts = pm.response.json();",
+                "  pm.expect(accounts.length).to.be.at.least(1);",
+                "  pm.expect(accounts.every(a => a.accountNumber === pm.collectionVariables.get('alice_account_number'))).to.be.true;",
+                "});"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "GET transaction history -> 200",
+          "request": { "method": "GET", "url": "{{api_url}}/api/accounts/{{alice_account_number}}/transactions" },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('history ok', () => pm.response.to.have.status(200));",
+                "pm.test('ledger has entries', () => pm.expect(pm.response.json().content.length).to.be.at.least(2));"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "6. Bank - setup bob + transfers",
+      "item": [
+        {
+          "name": "Get token (bob)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "bob" },
+                { "key": "password", "value": "bob" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('token issued', () => pm.response.to.have.status(200));",
+                "pm.collectionVariables.set('access_token', pm.response.json().access_token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "POST /api/accounts (bob CHECKING) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"type\": \"CHECKING\"}" },
+            "url": "{{api_url}}/api/accounts"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('account opened', () => pm.response.to.have.status(201));",
+                "pm.collectionVariables.set('bob_account_number', pm.response.json().accountNumber);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Get token (alice) for transfer",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "alice" },
+                { "key": "password", "value": "alice" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.collectionVariables.set('access_token', pm.response.json().access_token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "POST transfer to bob by username -> 201",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountNumber\": \"{{alice_account_number}}\",\n  \"recipient\": \"bob\",\n  \"amount\": 25.00,\n  \"memo\": \"Zelle lunch\"\n}"
+            },
+            "url": "{{api_url}}/api/transfers"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('transfer ok', () => pm.response.to.have.status(201));",
+                "pm.test('recipient resolved', () => pm.expect(pm.response.json().toAccountNumber).to.eql(pm.collectionVariables.get('bob_account_number')));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "POST transfer to bob by account number -> 201",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountNumber\": \"{{alice_account_number}}\",\n  \"recipient\": \"{{bob_account_number}}\",\n  \"amount\": 10.00\n}"
+            },
+            "url": "{{api_url}}/api/transfers"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('transfer ok', () => pm.response.to.have.status(201));"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "7. Bank - isolation",
+      "item": [
+        {
+          "name": "Get token (alice)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "alice" },
+                { "key": "password", "value": "alice" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.collectionVariables.set('access_token', pm.response.json().access_token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "GET bob account as alice -> 404",
+          "request": { "method": "GET", "url": "{{api_url}}/api/accounts/{{bob_account_number}}" },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('non-owned account hidden as 404', () => pm.response.to.have.status(404));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "POST deposit to bob account as alice -> 404",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"amount\": 1.00}" },
+            "url": "{{api_url}}/api/accounts/{{bob_account_number}}/deposit"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('cannot mutate others account', () => pm.response.to.have.status(404));"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "8. Admin oversight",
+      "item": [
+        {
+          "name": "Get token (bob admin)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "bob" },
+                { "key": "password", "value": "bob" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.collectionVariables.set('access_token', pm.response.json().access_token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "GET /api/admin/accounts -> 200",
+          "request": { "method": "GET", "url": "{{api_url}}/api/admin/accounts" },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('admin sees all accounts', () => pm.response.to.have.status(200));",
+                "pm.test('multiple accounts listed', () => pm.expect(pm.response.json().content.length).to.be.at.least(2));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Get token (alice)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{client_id}}" },
+                { "key": "client_secret", "value": "{{client_secret}}" },
+                { "key": "username", "value": "alice" },
+                { "key": "password", "value": "alice" }
+              ]
+            },
+            "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.collectionVariables.set('access_token', pm.response.json().access_token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "GET /api/admin/accounts as alice -> 403",
+          "request": { "method": "GET", "url": "{{api_url}}/api/admin/accounts" },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('regular user forbidden', () => pm.response.to.have.status(403));"
+              ]
+            }
+          }]
         }
       ]
     }

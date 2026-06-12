@@ -16,7 +16,7 @@ public class PublicController {
     public InfoResponse info() {
         return new InfoResponse(
                 "poc-api",
-                "Public endpoint - no authentication required",
+                "Keycloak-protected bank API - public endpoint, no authentication required",
                 Instant.now());
     }
 }

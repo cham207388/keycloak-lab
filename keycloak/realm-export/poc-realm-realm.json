@@ -3,11 +3,19 @@
   "enabled": true,
   "displayName": "POC Realm",
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "bruteForceProtected": false,
   "accessTokenLifespan": 300,
   "roles": {
     "realm": [
+      {
+        "name": "default-roles-poc-realm",
+        "description": "${role_default-roles}",
+        "composite": true,
+        "composites": {
+          "realm": ["app-user"]
+        }
+      },
       {
         "name": "app-user",
         "description": "Regular application user"

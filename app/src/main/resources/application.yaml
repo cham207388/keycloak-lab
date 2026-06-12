@@ -4,12 +4,24 @@ server:
 spring:
   application:
     name: poc-api
+  datasource:
+    url: jdbc:postgresql://${BANK_DB_HOST:localhost}:${BANK_DB_PORT:5433}/${BANK_DB_NAME:bank}
+    username: ${BANK_DB_USER:bank}
+    password: ${BANK_DB_PASSWORD:bank}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
   security:
     oauth2:
       resourceserver:
         jwt:
-          # Spring fetches /.well-known/openid-configuration from the issuer,
-          # downloads the JWKS, and validates signature/issuer/expiry offline.
           issuer-uri: http://localhost:8080/realms/poc-realm
 
 management:
