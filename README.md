@@ -1,8 +1,7 @@
-# Keycloak Bank POC — Stage 1.5 (Spring Boot 4 Resource Server + Banking API)
+# Keycloak Bank POC — Full Stack
 
-Spring Boot 4 / Java 25 REST API protected by Keycloak 26 as an OAuth2 Resource Server, with a
-Postgres-backed banking domain (accounts, deposits, withdrawals, Zelle-style transfers).
-See `keycloak-spring-java.md` for the full learning plan and exercises.
+Spring Boot 4 / Java 25 REST API + React 19 SPA, protected by Keycloak 26 with Authorization Code + PKCE.
+See `keycloak-spring-java.md` for learning checkpoints and exercises.
 
 ## Stack
 
@@ -10,106 +9,79 @@ See `keycloak-spring-java.md` for the full learning plan and exercises.
 | --- | --- | --- |
 | Keycloak 26.6 | Docker Compose | 8080 (HTTP), 9000 (health/metrics) |
 | PostgreSQL 17 | Docker Compose | **5433** on host (`keycloak` + `bank` databases) |
-| Spring Boot 4 API (`poc-api`) | local Gradle | 8081 |
+| Spring Boot API (`poc-api`) | local Gradle | 8081 |
+| React SPA (`poc-web`) | Vite dev server | 5173 |
 
-The realm `poc-realm` is seeded from `keycloak/realm-export/poc-realm-realm.json` on startup
-(`--import-realm`). Self-registration is enabled — new users get the `app-user` role automatically.
+The realm `poc-realm` is seeded from `keycloak/realm-export/poc-realm-realm.json`. Self-registration is enabled.
 
-| User | Password | Realm roles |
+| User | Password | Roles |
 | --- | --- | --- |
-| alice | alice | app-user |
-| bob | bob | app-user, app-admin |
+| ebrahim | Password@123 | app-user |
+| baicham | Password@123 | app-user, app-admin |
 
 Keycloak admin console: http://localhost:8080 (`admin` / `admin` from `.env`).
 
-## Run
+## Run (three terminals)
 
 ```bash
-cp .env.example .env       # once
-make reset && make up      # first run OR after changing db/init or realm export
-make run                   # Spring API on :8081 (separate terminal)
+cp .env.example .env          # once (root)
+make reset && make up         # first run OR after realm/db init changes
+make run                      # terminal 1 — API on :8081
+make web-install && make web-dev   # terminal 2 — SPA on :5173
 ```
 
-**Prerequisite:** `make run` requires Docker Compose up — the API connects to Postgres on
-`localhost:5433` (database `bank`). If the bank database is missing, run `make reset && make up`
-so `db/init/01-bank-db.sh` creates it (init scripts only run on a fresh volume).
+Open http://localhost:5173 — login via Keycloak (PKCE). Tokens stay in `keycloak-js` memory only.
 
 ## Bank API
 
-All bank endpoints require a Bearer token except `/api/public/**` and `/actuator/health`.
-Ownership is enforced by matching the JWT `sub` claim to `accounts.owner_subject`. Attempts to
-access another user's account return **404** (not 403) to avoid account-number enumeration.
+Ownership enforced via JWT `sub` → `accounts.owner_subject`. Non-owned accounts return **404**.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/api/accounts` | Open account (`CHECKING` or `SAVINGS`) |
+| `POST` | `/api/accounts` | Open account |
 | `GET` | `/api/accounts` | List my accounts |
 | `GET` | `/api/accounts/{accountNumber}` | Get my account |
-| `POST` | `/api/accounts/{accountNumber}/deposit` | Deposit funds |
-| `POST` | `/api/accounts/{accountNumber}/withdraw` | Withdraw funds (422 if insufficient) |
-| `POST` | `/api/transfers` | Transfer to username or 10-digit account number |
-| `GET` | `/api/accounts/{accountNumber}/transactions` | Paged transaction history |
-| `DELETE` | `/api/accounts/{accountNumber}` | Close account (balance must be zero) |
-| `GET` | `/api/admin/accounts` | Admin: list all accounts (paged) |
+| `POST` | `/api/accounts/{accountNumber}/deposit` | Deposit |
+| `POST` | `/api/accounts/{accountNumber}/withdraw` | Withdraw |
+| `POST` | `/api/transfers` | Transfer (username or account number) |
+| `GET` | `/api/accounts/{accountNumber}/transactions` | Transaction history |
+| `DELETE` | `/api/accounts/{accountNumber}` | Close account (balance = 0) |
+| `GET` | `/api/admin/accounts` | Admin: all accounts |
 
-**Login / logout:** obtain a JWT from Keycloak (password grant in Postman/curl for now; PKCE in
-the future React UI). Logout = discard the token / Keycloak end-session — the API is stateless.
+## SPA routes (`createBrowserRouter`)
 
-**Self-registration:** open http://localhost:8080 → select `poc-realm` → Register. After signup,
-request a token with the password grant — the default `app-user` role is already present.
-
-Example flow:
-
-```bash
-TOKEN=$(make -s token-alice)
-curl -s -X POST http://localhost:8081/api/accounts \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"type":"CHECKING"}' | jq
-```
+| Route | Page | Auth |
+| --- | --- | --- |
+| `/` | Landing | Public |
+| `/dashboard` | Accounts overview | Login required |
+| `/accounts/new` | Open account | Login required |
+| `/accounts/:accountNumber` | Deposit / withdraw / history | Login required |
+| `/transfer` | Zelle-style transfer | Login required |
+| `/profile` | Token claims inspector | Login required |
+| `/admin` | All accounts table | `app-admin` |
+| `/forbidden` | Access denied | Public |
 
 ## Test
 
-Automated (Testcontainers Postgres + synthetic JWTs — Docker required):
-
 ```bash
-make test
+make test       # backend (Testcontainers + synthetic JWTs)
+make web-test   # frontend (Vitest)
+make verify     # curl security matrix
 ```
 
-Manual security matrix:
+Import `postman/keycloak-poc.postman_collection.json` for the full API matrix including bank operations.
 
-```bash
-make verify
-```
+## Browser verification
 
-## Test with Postman
-
-Import `postman/keycloak-poc.postman_collection.json`. Run folders **in order** with the
-Collection Runner (`make up` + `make run` must be running).
-
-| Folder | What it proves |
-| --- | --- |
-| `1. Public (no token)` | Public endpoints open; protected → 401 |
-| `2. As alice` | Token + `/api/user/me`; admin dashboard → 403 |
-| `3. As bob` | Admin dashboard → 200 |
-| `4. Token utilities` | Client credentials + refresh token |
-| `5. Bank - as alice` | Open account, deposit, withdraw, list, history |
-| `6. Bank - setup bob + transfers` | Bob account + Zelle-style transfers by username and account number |
-| `7. Bank - isolation` | Alice cannot view or deposit to Bob's account (404) |
-| `8. Admin oversight` | Bob lists all accounts; Alice → 403 |
-
-Collection variables `{{alice_account_number}}` and `{{bob_account_number}}` are set automatically
-by the open-account requests. Re-run folder 5 before folder 6 if you reset the database.
+1. Anonymous: landing page loads; `/dashboard` redirects to Keycloak login.
+2. **ebrahim**: open account → deposit → transfer $25 to `baicham` by username.
+3. **ebrahim** visits `/admin` → forbidden UI (API returns 403).
+4. **baicham**: `/admin` lists all accounts.
+5. Register a new user via Keycloak → login in SPA → open account → receive transfer from ebrahim.
 
 ## How it works
 
-- **Identity:** Keycloak issues JWTs; Spring validates offline via `issuer-uri`.
-- **Authorization:** `KeycloakRoleConverter` maps `realm_access.roles` → `ROLE_*`; filter chain +
-  `@PreAuthorize` guard admin routes.
-- **Bank data:** Flyway schema in `app/src/main/resources/db/migration/`; append-only transaction
-  ledger; pessimistic locking with deterministic lock ordering on transfers.
-- **Isolation:** service layer compares `owner_subject` to JWT `sub`; wrong owner → 404.
-
-## Next
-
-Stage 2 — React 19 banking SPA (`keycloak-js`, PKCE) consuming this API. The `poc-web` public
-client is already defined in the realm export.
+- **Auth:** Keycloak issues JWTs; SPA uses `keycloak-js` with PKCE. Redux stores `{ authenticated, username, roles }` only — never tokens.
+- **API:** Spring validates JWTs offline via `issuer-uri`; `KeycloakRoleConverter` maps `realm_access.roles`.
+- **CORS:** `http://localhost:5173` allowed in `SecurityConfig`.
+- **Bank data:** Flyway schema; pessimistic locking on transfers.

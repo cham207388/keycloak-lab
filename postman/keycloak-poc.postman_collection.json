@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Keycloak POC - poc-api",
-    "description": "Authorization matrix for the Stage 1 Spring Boot resource server.\n\nFolders are ordered so the whole collection can be executed top-to-bottom with the Collection Runner:\n\n1. Public - no token needed, plus the 401 case.\n2. As alice (app-user) - fetches a token, then proves user access works and admin access is forbidden.\n3. As bob (app-user + app-admin) - fetches a token, then proves admin access works.\n4. Token utilities - client-credentials grant (service account) for the machine-to-machine exercise.\n\nTokens are stored in the collection variable {{access_token}} by the 'Get token' requests. Access tokens expire after 5 minutes - just re-run the Get token request.",
+    "description": "Authorization matrix for the Stage 1 Spring Boot resource server.\n\nFolders are ordered so the whole collection can be executed top-to-bottom with the Collection Runner:\n\n1. Public - no token needed, plus the 401 case.\n2. As ebrahim (app-user) - fetches a token, then proves user access works and admin access is forbidden.\n3. As baicham (app-user + app-admin) - fetches a token, then proves admin access works.\n4. Token utilities - client-credentials grant (service account) for the machine-to-machine exercise.\n\nTokens are stored in the collection variable {{access_token}} by the 'Get token' requests. Access tokens expire after 5 minutes - just re-run the Get token request.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,8 +11,8 @@
     { "key": "client_id", "value": "poc-api" },
     { "key": "client_secret", "value": "poc-api-secret" },
     { "key": "access_token", "value": "" },
-    { "key": "alice_account_number", "value": "" },
-    { "key": "bob_account_number", "value": "" }
+    { "key": "ebrahim_account_number", "value": "" },
+    { "key": "baicham_account_number", "value": "" }
   ],
   "auth": {
     "type": "bearer",
@@ -85,10 +85,10 @@
       ]
     },
     {
-      "name": "2. As alice (app-user)",
+      "name": "2. As ebrahim (app-user)",
       "item": [
         {
-          "name": "Get token (alice)",
+          "name": "Get token (ebrahim)",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -99,8 +99,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "alice" },
-                { "key": "password", "value": "alice" }
+                { "key": "username", "value": "ebrahim" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -117,9 +117,9 @@
                   "pm.collectionVariables.set('refresh_token', body.refresh_token);",
                   "// Decode the payload so you can inspect claims in the console (Token anatomy exercise)",
                   "const claims = JSON.parse(atob(body.access_token.split('.')[1]));",
-                  "console.log('alice token claims:', { aud: claims.aud, preferred_username: claims.preferred_username, realm_access: claims.realm_access, exp: new Date(claims.exp * 1000).toISOString() });",
+                  "console.log('ebrahim token claims:', { aud: claims.aud, preferred_username: claims.preferred_username, realm_access: claims.realm_access, exp: new Date(claims.exp * 1000).toISOString() });",
                   "pm.test('audience mapper adds poc-api', () => pm.expect(claims.aud).to.include('poc-api'));",
-                  "pm.test('alice has app-user role only', () => {",
+                  "pm.test('ebrahim has app-user role only', () => {",
                   "    pm.expect(claims.realm_access.roles).to.include('app-user');",
                   "    pm.expect(claims.realm_access.roles).to.not.include('app-admin');",
                   "});"
@@ -142,7 +142,7 @@
                 "exec": [
                   "pm.test('authenticated user allowed', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('username echoed from token', () => pm.expect(body.username).to.eql('alice'));",
+                  "pm.test('username echoed from token', () => pm.expect(body.username).to.eql('ebrahim'));",
                   "pm.test('roles from realm_access', () => pm.expect(body.roles).to.include('app-user'));"
                 ]
               }
@@ -170,10 +170,10 @@
       ]
     },
     {
-      "name": "3. As bob (app-user + app-admin)",
+      "name": "3. As baicham (app-user + app-admin)",
       "item": [
         {
-          "name": "Get token (bob)",
+          "name": "Get token (baicham)",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -184,8 +184,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "bob" },
-                { "key": "password", "value": "bob" }
+                { "key": "username", "value": "baicham" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -201,8 +201,8 @@
                   "pm.collectionVariables.set('access_token', body.access_token);",
                   "pm.collectionVariables.set('refresh_token', body.refresh_token);",
                   "const claims = JSON.parse(atob(body.access_token.split('.')[1]));",
-                  "console.log('bob token claims:', { aud: claims.aud, preferred_username: claims.preferred_username, realm_access: claims.realm_access });",
-                  "pm.test('bob has app-admin role', () => pm.expect(claims.realm_access.roles).to.include('app-admin'));"
+                  "console.log('baicham token claims:', { aud: claims.aud, preferred_username: claims.preferred_username, realm_access: claims.realm_access });",
+                  "pm.test('baicham has app-admin role', () => pm.expect(claims.realm_access.roles).to.include('app-admin'));"
                 ]
               }
             }
@@ -221,7 +221,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('authenticated user allowed', () => pm.response.to.have.status(200));",
-                  "pm.test('username echoed from token', () => pm.expect(pm.response.json().username).to.eql('bob'));"
+                  "pm.test('username echoed from token', () => pm.expect(pm.response.json().username).to.eql('baicham'));"
                 ]
               }
             }
@@ -240,7 +240,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('app-admin allowed', () => pm.response.to.have.status(200));",
-                  "pm.test('principal is preferred_username', () => pm.expect(pm.response.json().requestedBy).to.eql('bob'));"
+                  "pm.test('principal is preferred_username', () => pm.expect(pm.response.json().requestedBy).to.eql('baicham'));"
                 ]
               }
             }
@@ -321,10 +321,10 @@
       ]
     },
     {
-      "name": "5. Bank - as alice",
+      "name": "5. Bank - as ebrahim",
       "item": [
         {
-          "name": "Get token (alice)",
+          "name": "Get token (ebrahim)",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -335,8 +335,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "alice" },
-                { "key": "password", "value": "alice" }
+                { "key": "username", "value": "ebrahim" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -367,7 +367,7 @@
               "exec": [
                 "pm.test('account opened', () => pm.response.to.have.status(201));",
                 "const body = pm.response.json();",
-                "pm.collectionVariables.set('alice_account_number', body.accountNumber);",
+                "pm.collectionVariables.set('ebrahim_account_number', body.accountNumber);",
                 "pm.test('zero balance', () => pm.expect(body.balance).to.eql(0));"
               ]
             }
@@ -379,7 +379,7 @@
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\"amount\": 500.00}" },
-            "url": "{{api_url}}/api/accounts/{{alice_account_number}}/deposit"
+            "url": "{{api_url}}/api/accounts/{{ebrahim_account_number}}/deposit"
           },
           "event": [{
             "listen": "test",
@@ -398,7 +398,7 @@
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\"amount\": 50.00}" },
-            "url": "{{api_url}}/api/accounts/{{alice_account_number}}/withdraw"
+            "url": "{{api_url}}/api/accounts/{{ebrahim_account_number}}/withdraw"
           },
           "event": [{
             "listen": "test",
@@ -423,7 +423,7 @@
                 "pm.test('only my account visible', () => {",
                 "  const accounts = pm.response.json();",
                 "  pm.expect(accounts.length).to.be.at.least(1);",
-                "  pm.expect(accounts.every(a => a.accountNumber === pm.collectionVariables.get('alice_account_number'))).to.be.true;",
+                "  pm.expect(accounts.every(a => a.accountNumber === pm.collectionVariables.get('ebrahim_account_number'))).to.be.true;",
                 "});"
               ]
             }
@@ -431,7 +431,7 @@
         },
         {
           "name": "GET transaction history -> 200",
-          "request": { "method": "GET", "url": "{{api_url}}/api/accounts/{{alice_account_number}}/transactions" },
+          "request": { "method": "GET", "url": "{{api_url}}/api/accounts/{{ebrahim_account_number}}/transactions" },
           "event": [{
             "listen": "test",
             "script": {
@@ -446,10 +446,10 @@
       ]
     },
     {
-      "name": "6. Bank - setup bob + transfers",
+      "name": "6. Bank - setup baicham + transfers",
       "item": [
         {
-          "name": "Get token (bob)",
+          "name": "Get token (baicham)",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -460,8 +460,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "bob" },
-                { "key": "password", "value": "bob" }
+                { "key": "username", "value": "baicham" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -478,7 +478,7 @@
           }]
         },
         {
-          "name": "POST /api/accounts (bob CHECKING) -> 201",
+          "name": "POST /api/accounts (baicham CHECKING) -> 201",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -491,13 +491,13 @@
               "type": "text/javascript",
               "exec": [
                 "pm.test('account opened', () => pm.response.to.have.status(201));",
-                "pm.collectionVariables.set('bob_account_number', pm.response.json().accountNumber);"
+                "pm.collectionVariables.set('baicham_account_number', pm.response.json().accountNumber);"
               ]
             }
           }]
         },
         {
-          "name": "Get token (alice) for transfer",
+          "name": "Get token (ebrahim) for transfer",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -508,8 +508,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "alice" },
-                { "key": "password", "value": "alice" }
+                { "key": "username", "value": "ebrahim" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -525,13 +525,13 @@
           }]
         },
         {
-          "name": "POST transfer to bob by username -> 201",
+          "name": "POST transfer to baicham by username -> 201",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fromAccountNumber\": \"{{alice_account_number}}\",\n  \"recipient\": \"bob\",\n  \"amount\": 25.00,\n  \"memo\": \"Zelle lunch\"\n}"
+              "raw": "{\n  \"fromAccountNumber\": \"{{ebrahim_account_number}}\",\n  \"recipient\": \"baicham\",\n  \"amount\": 25.00,\n  \"memo\": \"Zelle lunch\"\n}"
             },
             "url": "{{api_url}}/api/transfers"
           },
@@ -541,19 +541,19 @@
               "type": "text/javascript",
               "exec": [
                 "pm.test('transfer ok', () => pm.response.to.have.status(201));",
-                "pm.test('recipient resolved', () => pm.expect(pm.response.json().toAccountNumber).to.eql(pm.collectionVariables.get('bob_account_number')));"
+                "pm.test('recipient resolved', () => pm.expect(pm.response.json().toAccountNumber).to.eql(pm.collectionVariables.get('baicham_account_number')));"
               ]
             }
           }]
         },
         {
-          "name": "POST transfer to bob by account number -> 201",
+          "name": "POST transfer to baicham by account number -> 201",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fromAccountNumber\": \"{{alice_account_number}}\",\n  \"recipient\": \"{{bob_account_number}}\",\n  \"amount\": 10.00\n}"
+              "raw": "{\n  \"fromAccountNumber\": \"{{ebrahim_account_number}}\",\n  \"recipient\": \"{{baicham_account_number}}\",\n  \"amount\": 10.00\n}"
             },
             "url": "{{api_url}}/api/transfers"
           },
@@ -573,7 +573,7 @@
       "name": "7. Bank - isolation",
       "item": [
         {
-          "name": "Get token (alice)",
+          "name": "Get token (ebrahim)",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -584,8 +584,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "alice" },
-                { "key": "password", "value": "alice" }
+                { "key": "username", "value": "ebrahim" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -601,8 +601,8 @@
           }]
         },
         {
-          "name": "GET bob account as alice -> 404",
-          "request": { "method": "GET", "url": "{{api_url}}/api/accounts/{{bob_account_number}}" },
+          "name": "GET baicham account as ebrahim -> 404",
+          "request": { "method": "GET", "url": "{{api_url}}/api/accounts/{{baicham_account_number}}" },
           "event": [{
             "listen": "test",
             "script": {
@@ -614,12 +614,12 @@
           }]
         },
         {
-          "name": "POST deposit to bob account as alice -> 404",
+          "name": "POST deposit to baicham account as ebrahim -> 404",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\"amount\": 1.00}" },
-            "url": "{{api_url}}/api/accounts/{{bob_account_number}}/deposit"
+            "url": "{{api_url}}/api/accounts/{{baicham_account_number}}/deposit"
           },
           "event": [{
             "listen": "test",
@@ -637,7 +637,7 @@
       "name": "8. Admin oversight",
       "item": [
         {
-          "name": "Get token (bob admin)",
+          "name": "Get token (baicham admin)",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -648,8 +648,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "bob" },
-                { "key": "password", "value": "bob" }
+                { "key": "username", "value": "baicham" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -679,7 +679,7 @@
           }]
         },
         {
-          "name": "Get token (alice)",
+          "name": "Get token (ebrahim)",
           "request": {
             "method": "POST",
             "auth": { "type": "noauth" },
@@ -690,8 +690,8 @@
                 { "key": "grant_type", "value": "password" },
                 { "key": "client_id", "value": "{{client_id}}" },
                 { "key": "client_secret", "value": "{{client_secret}}" },
-                { "key": "username", "value": "alice" },
-                { "key": "password", "value": "alice" }
+                { "key": "username", "value": "ebrahim" },
+                { "key": "password", "value": "Password@123" }
               ]
             },
             "url": "{{kc_url}}/realms/{{realm}}/protocol/openid-connect/token"
@@ -707,7 +707,7 @@
           }]
         },
         {
-          "name": "GET /api/admin/accounts as alice -> 403",
+          "name": "GET /api/admin/accounts as ebrahim -> 403",
           "request": { "method": "GET", "url": "{{api_url}}/api/admin/accounts" },
           "event": [{
             "listen": "test",

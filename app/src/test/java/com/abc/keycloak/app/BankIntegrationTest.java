@@ -30,8 +30,8 @@ import com.abc.keycloak.app.repository.TransactionRepository;
 @AutoConfigureMockMvc
 class BankIntegrationTest extends AbstractIntegrationTest {
 
-    private static final UUID ALICE_SUB = UUID.fromString("11111111-1111-1111-1111-111111111111");
-    private static final UUID BOB_SUB = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID EBRAHIM_SUB = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID BAICHAM_SUB = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     @Autowired
     private MockMvc mockMvc;
@@ -45,17 +45,17 @@ class BankIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private AccountRepository accountRepository;
 
-    private String aliceAccountNumber;
-    private String bobAccountNumber;
+    private String ebrahimAccountNumber;
+    private String baichamAccountNumber;
 
     @BeforeEach
     void setUpAccounts() throws Exception {
         transactionRepository.deleteAll();
         accountRepository.deleteAll();
-        aliceAccountNumber = openAccount(aliceJwt(), "CHECKING");
-        bobAccountNumber = openAccount(bobJwt(), "CHECKING");
-        deposit(aliceJwt(), aliceAccountNumber, "500.00");
-        deposit(bobJwt(), bobAccountNumber, "100.00");
+        ebrahimAccountNumber = openAccount(ebrahimJwt(), "CHECKING");
+        baichamAccountNumber = openAccount(baichamJwt(), "CHECKING");
+        deposit(ebrahimJwt(), ebrahimAccountNumber, "500.00");
+        deposit(baichamJwt(), baichamAccountNumber, "100.00");
     }
 
     @Nested
@@ -63,8 +63,8 @@ class BankIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void depositAndWithdrawHappyPath() throws Exception {
-            mockMvc.perform(post("/api/accounts/{accountNumber}/deposit", aliceAccountNumber)
-                            .with(aliceJwt())
+            mockMvc.perform(post("/api/accounts/{accountNumber}/deposit", ebrahimAccountNumber)
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {"amount": 25.50}
@@ -72,8 +72,8 @@ class BankIntegrationTest extends AbstractIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.balance").value(525.50));
 
-            mockMvc.perform(post("/api/accounts/{accountNumber}/withdraw", aliceAccountNumber)
-                            .with(aliceJwt())
+            mockMvc.perform(post("/api/accounts/{accountNumber}/withdraw", ebrahimAccountNumber)
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {"amount": 25.50}
@@ -84,8 +84,8 @@ class BankIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void withdrawWithInsufficientFundsReturns422() throws Exception {
-            mockMvc.perform(post("/api/accounts/{accountNumber}/withdraw", aliceAccountNumber)
-                            .with(aliceJwt())
+            mockMvc.perform(post("/api/accounts/{accountNumber}/withdraw", ebrahimAccountNumber)
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {"amount": 9999.99}
@@ -96,16 +96,16 @@ class BankIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void listMyAccountsReturnsOnlyMine() throws Exception {
-            mockMvc.perform(get("/api/accounts").with(aliceJwt()))
+            mockMvc.perform(get("/api/accounts").with(ebrahimJwt()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(1)))
-                    .andExpect(jsonPath("$[0].accountNumber").value(aliceAccountNumber));
+                    .andExpect(jsonPath("$[0].accountNumber").value(ebrahimAccountNumber));
         }
 
         @Test
         void transactionHistoryIsRecorded() throws Exception {
-            mockMvc.perform(get("/api/accounts/{accountNumber}/transactions", aliceAccountNumber)
-                            .with(aliceJwt()))
+            mockMvc.perform(get("/api/accounts/{accountNumber}/transactions", ebrahimAccountNumber)
+                            .with(ebrahimJwt()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content", hasSize(1)))
                     .andExpect(jsonPath("$.content[0].type").value("DEPOSIT"));
@@ -113,18 +113,18 @@ class BankIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void closeAccountRequiresZeroBalance() throws Exception {
-            mockMvc.perform(delete("/api/accounts/{accountNumber}", aliceAccountNumber).with(aliceJwt()))
+            mockMvc.perform(delete("/api/accounts/{accountNumber}", ebrahimAccountNumber).with(ebrahimJwt()))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.title").value("Invalid account operation"));
 
-            withdrawAll(aliceJwt(), aliceAccountNumber, "500.00");
+            withdrawAll(ebrahimJwt(), ebrahimAccountNumber, "500.00");
 
-            mockMvc.perform(delete("/api/accounts/{accountNumber}", aliceAccountNumber).with(aliceJwt()))
+            mockMvc.perform(delete("/api/accounts/{accountNumber}", ebrahimAccountNumber).with(ebrahimJwt()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("CLOSED"));
 
-            mockMvc.perform(post("/api/accounts/{accountNumber}/deposit", aliceAccountNumber)
-                            .with(aliceJwt())
+            mockMvc.perform(post("/api/accounts/{accountNumber}/deposit", ebrahimAccountNumber)
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {"amount": 1.00}
@@ -137,15 +137,15 @@ class BankIntegrationTest extends AbstractIntegrationTest {
     class Isolation {
 
         @Test
-        void aliceCannotViewBobAccount() throws Exception {
-            mockMvc.perform(get("/api/accounts/{accountNumber}", bobAccountNumber).with(aliceJwt()))
+        void ebrahimCannotViewBaichamAccount() throws Exception {
+            mockMvc.perform(get("/api/accounts/{accountNumber}", baichamAccountNumber).with(ebrahimJwt()))
                     .andExpect(status().isNotFound());
         }
 
         @Test
-        void aliceCannotDepositToBobAccount() throws Exception {
-            mockMvc.perform(post("/api/accounts/{accountNumber}/deposit", bobAccountNumber)
-                            .with(aliceJwt())
+        void ebrahimCannotDepositToBaichamAccount() throws Exception {
+            mockMvc.perform(post("/api/accounts/{accountNumber}/deposit", baichamAccountNumber)
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {"amount": 10.00}
@@ -160,7 +160,7 @@ class BankIntegrationTest extends AbstractIntegrationTest {
         @Test
         void transferByAccountNumberCreatesBothLedgerLegs() throws Exception {
             mockMvc.perform(post("/api/transfers")
-                            .with(aliceJwt())
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {
@@ -169,18 +169,18 @@ class BankIntegrationTest extends AbstractIntegrationTest {
                                       "amount": 75.25,
                                       "memo": "lunch"
                                     }
-                                    """.formatted(aliceAccountNumber, bobAccountNumber)))
+                                    """.formatted(ebrahimAccountNumber, baichamAccountNumber)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.amount").value(75.25))
-                    .andExpect(jsonPath("$.toAccountNumber").value(bobAccountNumber));
+                    .andExpect(jsonPath("$.toAccountNumber").value(baichamAccountNumber));
 
-            mockMvc.perform(get("/api/accounts/{accountNumber}/transactions", aliceAccountNumber)
-                            .with(aliceJwt()))
+            mockMvc.perform(get("/api/accounts/{accountNumber}/transactions", ebrahimAccountNumber)
+                            .with(ebrahimJwt()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content[?(@.type=='TRANSFER_OUT')]").exists());
 
-            mockMvc.perform(get("/api/accounts/{accountNumber}/transactions", bobAccountNumber)
-                            .with(bobJwt()))
+            mockMvc.perform(get("/api/accounts/{accountNumber}/transactions", baichamAccountNumber)
+                            .with(baichamJwt()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content[?(@.type=='TRANSFER_IN')]").exists());
         }
@@ -188,23 +188,23 @@ class BankIntegrationTest extends AbstractIntegrationTest {
         @Test
         void transferByUsernameResolvesRecipient() throws Exception {
             mockMvc.perform(post("/api/transfers")
-                            .with(aliceJwt())
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {
                                       "fromAccountNumber": "%s",
-                                      "recipient": "bob",
+                                      "recipient": "baicham",
                                       "amount": 10.00
                                     }
-                                    """.formatted(aliceAccountNumber)))
+                                    """.formatted(ebrahimAccountNumber)))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.toAccountNumber").value(bobAccountNumber));
+                    .andExpect(jsonPath("$.toAccountNumber").value(baichamAccountNumber));
         }
 
         @Test
         void selfTransferIsRejected() throws Exception {
             mockMvc.perform(post("/api/transfers")
-                            .with(aliceJwt())
+                            .with(ebrahimJwt())
                             .contentType(APPLICATION_JSON)
                             .content("""
                                     {
@@ -212,7 +212,7 @@ class BankIntegrationTest extends AbstractIntegrationTest {
                                       "recipient": "%s",
                                       "amount": 1.00
                                     }
-                                    """.formatted(aliceAccountNumber, aliceAccountNumber)))
+                                    """.formatted(ebrahimAccountNumber, ebrahimAccountNumber)))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -222,14 +222,14 @@ class BankIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void adminCanListAllAccounts() throws Exception {
-            mockMvc.perform(get("/api/admin/accounts").with(bobJwt()))
+            mockMvc.perform(get("/api/admin/accounts").with(baichamJwt()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content.length()").value(2));
         }
 
         @Test
         void regularUserCannotListAllAccounts() throws Exception {
-            mockMvc.perform(get("/api/admin/accounts").with(aliceJwt()))
+            mockMvc.perform(get("/api/admin/accounts").with(ebrahimJwt()))
                     .andExpect(status().isForbidden());
         }
     }
@@ -266,12 +266,12 @@ class BankIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
     }
 
-    private RequestPostProcessor aliceJwt() {
-        return keycloakJwt(ALICE_SUB, "alice", "alice@example.com", List.of("app-user"));
+    private RequestPostProcessor ebrahimJwt() {
+        return keycloakJwt(EBRAHIM_SUB, "ebrahim", "ebrahim@example.com", List.of("app-user"));
     }
 
-    private RequestPostProcessor bobJwt() {
-        return keycloakJwt(BOB_SUB, "bob", "bob@example.com", List.of("app-user", "app-admin"));
+    private RequestPostProcessor baichamJwt() {
+        return keycloakJwt(BAICHAM_SUB, "baicham", "baicham@example.com", List.of("app-user", "app-admin"));
     }
 
     private RequestPostProcessor keycloakJwt(UUID subject, String username, String email, List<String> roles) {

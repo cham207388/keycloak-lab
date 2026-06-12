@@ -98,32 +98,32 @@
   ],
   "users": [
     {
-      "username": "alice",
+      "username": "ebrahim",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Alice",
-      "lastName": "Anderson",
-      "email": "alice@example.com",
+      "firstName": "Ebrahim",
+      "lastName": "User",
+      "email": "ebrahim@example.com",
       "credentials": [
         {
           "type": "password",
-          "value": "alice",
+          "value": "Password@123",
           "temporary": false
         }
       ],
       "realmRoles": ["app-user"]
     },
     {
-      "username": "bob",
+      "username": "baicham",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Bob",
-      "lastName": "Builder",
-      "email": "bob@example.com",
+      "firstName": "Baicham",
+      "lastName": "Admin",
+      "email": "baicham@example.com",
       "credentials": [
         {
           "type": "password",
-          "value": "bob",
+          "value": "Password@123",
           "temporary": false
         }
       ],

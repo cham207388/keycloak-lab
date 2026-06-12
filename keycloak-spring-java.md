@@ -235,8 +235,8 @@ Create realm `poc-realm` (never put applications in the `master` realm), exporte
   - Valid redirect URIs: `http://localhost:5173/*`; Valid post logout redirect URIs: `http://localhost:5173/*`; Web origins: `http://localhost:5173` (Keycloak's own CORS for the token endpoint)
   - Audience mapper adding `poc-api` to `aud` — tokens minted for the SPA must be accepted by the API
 - Users:
-  - `alice` / `alice` — role `app-user`
-  - `bob` / `bob` — roles `app-user`, `app-admin`
+  - `ebrahim` / `Password@123` — role `app-user`
+  - `baicham` / `Password@123` — roles `app-user`, `app-admin`
 
 Workflow: configure once in the admin console, then export (`Realm settings -> Action -> Partial export` includes clients and roles but NOT users; use `kc.sh export` from inside the container to include users, or define users directly in the JSON). Commit the JSON; compose `--import-realm` makes the stack fully reproducible — `docker compose down -v && docker compose up` rebuilds the identical realm.
 
@@ -316,16 +316,16 @@ Controllers (`@RestController @RequiredArgsConstructor`):
 Manual flow (scripted in `Makefile` and documented in README):
 
 ```bash
-# Get a token as alice (app-user)
+# Get a token as ebrahim (app-user)
 TOKEN=$(curl -s -X POST http://localhost:8080/realms/poc-realm/protocol/openid-connect/token \
   -d grant_type=password -d client_id=poc-api -d client_secret=$CLIENT_SECRET \
-  -d username=alice -d password=alice | jq -r .access_token)
+  -d username=ebrahim -d password=Password@123 | jq -r .access_token)
 
 curl -i http://localhost:8081/api/public/info                                    # 200, no token
 curl -i http://localhost:8081/api/user/me                                        # 401, no token
 curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8081/api/user/me      # 200
-curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8081/api/admin/dashboard  # 403 (alice)
-# repeat with bob -> /api/admin/dashboard returns 200
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8081/api/admin/dashboard  # 403 (ebrahim)
+# repeat with baicham -> /api/admin/dashboard returns 200
 ```
 
 Automated: `@SpringBootTest` + `MockMvc` with `SecurityMockMvcRequestPostProcessors.jwt()` — builds synthetic JWTs in-process, so tests need no running Keycloak. Cover the full authorization matrix:

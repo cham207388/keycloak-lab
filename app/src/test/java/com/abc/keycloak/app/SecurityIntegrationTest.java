@@ -2,6 +2,8 @@ package com.abc.keycloak.app;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,12 +49,12 @@ class SecurityIntegrationTest extends AbstractIntegrationTest {
         return authentication(jwtAuthenticationConverter.convert(jwt));
     }
 
-    private RequestPostProcessor aliceJwt() {
-        return keycloakJwt("alice", "alice@example.com", List.of("app-user"));
+    private RequestPostProcessor ebrahimJwt() {
+        return keycloakJwt("ebrahim", "ebrahim@example.com", List.of("app-user"));
     }
 
-    private RequestPostProcessor bobJwt() {
-        return keycloakJwt("bob", "bob@example.com", List.of("app-user", "app-admin"));
+    private RequestPostProcessor baichamJwt() {
+        return keycloakJwt("baicham", "baicham@example.com", List.of("app-user", "app-admin"));
     }
 
     @Nested
@@ -70,6 +72,15 @@ class SecurityIntegrationTest extends AbstractIntegrationTest {
             mockMvc.perform(get("/actuator/health"))
                     .andExpect(status().isOk());
         }
+
+        @Test
+        void corsPreflightAllowsSpaOrigin() throws Exception {
+            mockMvc.perform(options("/api/accounts")
+                            .header("Origin", "http://localhost:5173")
+                            .header("Access-Control-Request-Method", "GET"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+        }
     }
 
     @Nested
@@ -83,19 +94,19 @@ class SecurityIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void meWithUserRoleReturns200AndEchoesClaims() throws Exception {
-            mockMvc.perform(get("/api/user/me").with(aliceJwt()))
+            mockMvc.perform(get("/api/user/me").with(ebrahimJwt()))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.username").value("alice"))
-                    .andExpect(jsonPath("$.email").value("alice@example.com"))
+                    .andExpect(jsonPath("$.username").value("ebrahim"))
+                    .andExpect(jsonPath("$.email").value("ebrahim@example.com"))
                     .andExpect(jsonPath("$.roles[0]").value("app-user"))
-                    .andExpect(jsonPath("$.claims.preferred_username").value("alice"));
+                    .andExpect(jsonPath("$.claims.preferred_username").value("ebrahim"));
         }
 
         @Test
         void meWithAdminRoleReturns200() throws Exception {
-            mockMvc.perform(get("/api/user/me").with(bobJwt()))
+            mockMvc.perform(get("/api/user/me").with(baichamJwt()))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.username").value("bob"));
+                    .andExpect(jsonPath("$.username").value("baicham"));
         }
     }
 
@@ -110,15 +121,15 @@ class SecurityIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void dashboardWithOnlyUserRoleReturns403() throws Exception {
-            mockMvc.perform(get("/api/admin/dashboard").with(aliceJwt()))
+            mockMvc.perform(get("/api/admin/dashboard").with(ebrahimJwt()))
                     .andExpect(status().isForbidden());
         }
 
         @Test
         void dashboardWithAdminRoleReturns200() throws Exception {
-            mockMvc.perform(get("/api/admin/dashboard").with(bobJwt()))
+            mockMvc.perform(get("/api/admin/dashboard").with(baichamJwt()))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.requestedBy").value("bob"));
+                    .andExpect(jsonPath("$.requestedBy").value("baicham"));
         }
     }
 }

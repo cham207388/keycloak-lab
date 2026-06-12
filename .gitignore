@@ -15,5 +15,6 @@ build/
 .DS_Store
 
 # Node (Stage 2)
-node_modules/
-dist/
+web/node_modules/
+web/dist/
+web/.env
